@@ -39,6 +39,7 @@ type sessionMetadata struct {
 type pickRequest struct {
 	Options         struct{ Metadata sessionMetadata }
 	Provider, Model string
+	Providers       []string
 	Candidates      []candidate
 }
 type pickResponse struct {
@@ -67,6 +68,8 @@ type account struct {
 	LastSeen        time.Time
 }
 type engine struct {
+	sequence       uint64
+	selections     []selection
 	sessions       map[[32]byte]string
 	mu             sync.Mutex
 	cfg            config

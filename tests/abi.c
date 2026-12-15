@@ -51,7 +51,12 @@ int main(int argc, char **argv) {
         call("usage.handle", body, "\"ok\":true");
     }
     call("scheduler.pick", pick, "\"AuthID\":\"second\"");
+    call("scheduler.pick",
+         "{\"Provider\":\"\",\"Providers\":[\"codex\"],\"Model\":\"synthetic\",\"Candidates\":["
+         "{\"ID\":\"first\",\"Provider\":\"codex\"},{\"ID\":\"second\",\"Provider\":\"codex\"}]}",
+         "\"AuthID\":\"second\"");
     puts("PASS cold start, two premium weekly-only accounts, earliest reset");
+    puts("PASS empty Provider and single-entry Providers");
     call("scheduler.pick", "{\"Provider\":\"codex\",\"Candidates\":[]}", "\"Reject\":true");
     call("scheduler.pick", "{\"Provider\":\"codex\",\"Candidates\":[{\"ID\":\"disabled\",\"Provider\":\"codex\",\"Status\":\"disabled\"},{\"ID\":\"new\",\"Provider\":\"codex\"}]}", "\"ExcludeCandidates\":[\"disabled\"]");
     call("management.register", "{\"BasePath\":\"/v0/management\",\"ResourceBasePath\":\"/v0/resource/plugins/custom\"}", "\"Menu\":\"Quota Pilot\"");

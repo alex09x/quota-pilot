@@ -80,12 +80,22 @@ func (r pickRequest) sessionKey() ([32]byte, bool) {
 	return [32]byte{}, false
 }
 
-func (e *engine) pick(r pickRequest) pickResponse {
-	if !supported(r.Provider) {
+func (e *engine) pick(r pickRequest) (result pickResponse) {
+	now := e.now()
+	provider, shape := r.providerScope()
+	event := selection{
+		At: now, Shape: shape, Provider: provider,
+		ModelLabel: e.label("model", r.Model), Offered: len(r.Candidates),
+	}
+	defer func() { e.recordSelection(event, result) }()
+	if provider == "" {
+		if shape == "mixed" || shape == "inconsistent" {
+			return e.delegateMixed(r, now)
+		}
 		return pickResponse{}
 	}
-	now := e.now()
-	scope := key(r.Provider, r.Model)
+	r.Provider = provider
+	scope := key(provider, r.Model)
 	var excluded []string
 	var best, sticky choice
 	var session [32]byte
@@ -115,13 +125,22 @@ func (e *engine) pick(r pickRequest) pickResponse {
 			excluded = append(excluded, c.ID)
 			continue
 		}
-		a = a.forModel(r.Model)
-		switch e.availability(a, now) {
-		case blocked:
+		bucket := a.forModel(r.Model)
+		state := e.availability(bucket, now)
+		if state == blocked {
 			excluded = append(excluded, c.ID)
+			continue
+		}
+		event.Eligible++
+		if bucket != a {
+			event.BindingHits++
+		}
+		a = bucket
+		switch state {
 		case discover:
 			unknown = true
 		case rankable:
+			event.Ranked++
 			current := choice{id: c.ID, label: a.Label, priority: e.cfg.Priority[a.Label], reset: a.Weekly.Reset}
 			if best.id == "" || current.before(best) {
 				best = current
@@ -157,6 +176,9 @@ func (e *engine) pick(r pickRequest) pickResponse {
 			clear(e.sessions)
 		}
 		e.sessions[session] = best.label
+	}
+	if a := e.accounts[key(provider, best.id)]; a != nil {
+		event.SelectedBinding = a.forModel(r.Model) != a
 	}
 	e.picks[scope], e.reasons[scope] = best.label, reason
 	return pickResponse{AuthID: best.id, Handled: true}

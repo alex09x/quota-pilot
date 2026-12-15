@@ -16,4 +16,10 @@ The scheduler reads session identity from canonical, execution or derived sessio
 
 A mutex protects up to 256 credentials and 256 recent model decisions. Each credential holds up to eight named limits and 64 model bindings. Each limit keeps up to 300 samples over 24 hours in five-minute buckets, split by reset time. ABI requests are limited to 4 MiB and credential identifiers to 512 bytes. When the scheduler cannot rank an account, the host may collect new observations with ordinary traffic. The [host selector](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.19/sdk/cliproxy/auth/conductor_selection.go) preserves `ExcludeCandidates` when `Handled` is false. If no permitted candidate remains, the plugin explicitly rejects the request. UI omits model names.
 
+## Provider lists and diagnostics
+
+The [mixed selector](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.19/sdk/cliproxy/auth/conductor_selection.go#L1573-L1585) can send an empty `Provider` and a single name in `Providers`. Quota Pilot uses that name when it supports the provider and every candidate agrees. Multiple providers or conflicting candidates leave the decision to the host. Quota Pilot still passes through exclusions for known blocks.
+
+The authenticated state endpoint returns the last 64 scheduler calls in `Selections`. Each entry includes a sequence number, time, request form, model pseudonym, candidate counts, decision and selected account pseudonym. A binding hit means the account has a named limit mapped to this model. An account with an unscoped weekly window can rank without a binding. The dashboard lists the newest call first. A host retry or a request that never reaches the scheduler requires separate host evidence.
+
 The caller frees each C response with free_buffer. Valid pointers/lengths are the caller's obligation. Shutdown is idempotent. The host must stop dispatch before unloading. A Go shared runtime should remain loaded until process exit.

@@ -7,13 +7,29 @@ Project: https://github.com/alex09x/quota-pilot -->
 <title>Quota Pilot</title>
 <style>
 :root{color-scheme:dark;font:15px system-ui;background:#10181d;color:#e2e9ed}body{max-width:1160px;margin:auto;padding:32px}h1{font-size:36px;margin-bottom:8px}p{color:#9eafb8;line-height:1.6}button,input{font:inherit;border:1px solid #46545b;border-radius:6px;padding:10px;background:#1c2b32;color:inherit}button{cursor:pointer}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}article{border:1px solid #35454c;background:#162229;padding:20px;border-radius:12px}h2{font-size:19px}svg{width:100%;height:130px;background:#10181d}dt{color:#9eafb8}dd{margin:0 0 14px;font-variant-numeric:tabular-nums}pre{white-space:pre-wrap;overflow-wrap:anywhere}label{display:inline-block;margin:12px 0}input{width:230px}small{color:#9eafb8}#notice{color:#e7bd77}
+.recent{overflow:auto;max-height:25rem;border:1px solid #35454c;border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid #293b43}
+th{position:sticky;top:0;background:#1c2b32;color:#b9cbd1}
+tr[data-outcome="selected"] .outcome{color:#69d6b1}
+tr[data-outcome="rejected"] .outcome{color:#ffab98}
+.outcome{color:#e7bd77}
 </style>
 <h1>Quota Pilot</h1><p>Passive quota scheduling · Codex / Claude · host eligible candidates only</p>
 <p>The earliest weekly reset wins by default. A five-hour window applies when reported. Until weekly data arrives, the host can select an eligible account for an ordinary request. No probes or credit redemption.</p>
 <label>Management key <input id="key" type="password" autocomplete="off" placeholder="Held in memory only"></label>
 <button id="refresh">Load authenticated state</button><button id="forget">Forget key</button>
 <p id="notice" role="status">Disconnected. This public page contains no account data.</p>
-<h2>Current picks and decisions</h2><pre id="picks">Unknown</pre>
+<h2>Recent scheduler decisions</h2>
+<p id="summary">Load authenticated state to see the last 64 decisions.</p>
+<div class="recent" role="region" aria-label="Recent scheduler decisions" tabindex="0">
+<table>
+<thead><tr><th>#</th><th>Local time</th><th>Provider</th><th>Form</th><th>Model</th><th>Eligible / offered</th><th>Bound</th><th>Ranked</th><th>Decision</th><th>Account</th></tr></thead>
+<tbody id="events"></tbody>
+</table>
+</div>
+<p>Bound counts eligible accounts mapped to this model’s limit. Ranked counts fresh weekly windows. A dash means the host handles the provider choice. A selection here records the plugin’s decision. The host may retry upstream.</p>
+<details><summary>Latest decision reasons by provider</summary><pre id="picks">Unknown</pre></details>
 <h2>Operator policy</h2><pre id="policy">Unknown</pre>
 <p>Change exclusions, priorities, reserve, affinity, and freshness through the host’s native plugin configuration fields. Higher manual priority wins before reset order. Reserve defaults to zero. Session affinity is off by default. Labels identify accounts and their observed limits without displaying IDs.</p>
 <section id="cards" aria-label="Provider quota cards"></section>
@@ -31,15 +47,29 @@ function chart(card,parent){
  if(card.UnusedAtReset!=null)line([point(card.Weekly.At,card.Weekly.Remaining),point(card.Weekly.Reset,card.UnusedAtReset)],'#e7bd77',true);
  text('small','Solid: observed weekly remaining. Dashed: linear estimate to reset. Horizontal: last 24h through reset. Vertical: 0–100%.',parent);
 }
+function showSelections(entries){
+ const rows=$('events');rows.replaceChildren();
+ if(!entries){$('summary').textContent='Load authenticated state to see the last 64 decisions.';return}
+ $('summary').textContent=entries.length?entries.length+' decisions · newest first':'No scheduler calls recorded yet.';
+ for(const entry of [...entries].reverse()){
+  const row=text('tr','',rows);row.dataset.outcome=entry.Outcome;
+  const time=new Date(entry.At).toLocaleTimeString();
+  const counts=entry.Provider?[entry.Eligible+' / '+entry.Offered,entry.BindingHits,entry.Ranked]:['— / '+entry.Offered,'—','—'];
+  for(const value of [entry.Sequence,time,entry.Provider||'—',entry.Shape,entry.ModelLabel,...counts])text('td',value,row);
+  text('td',entry.Outcome,row).className='outcome';
+  text('td',entry.Selected?entry.Selected+(entry.SelectedBinding?' · bound':' · base'):'—',row);
+ }
+}
 $('refresh').onclick=async()=>{
  $('notice').textContent='Loading…';
  try{const r=await fetch('/v0/management/quota-pilot/state',{headers:{Authorization:'Bearer '+$('key').value},cache:'no-store',credentials:'omit'});if(!r.ok)throw Error('Authentication or host route unavailable ('+r.status+')');const s=await r.json();
+ showSelections(s.Selections||[]);
  $('picks').textContent=JSON.stringify(s.Picks,null,2);$('policy').textContent=JSON.stringify(s.Config,null,2);$('cards').replaceChildren();
  for(const c of s.Cards){const a=text('article','',$('cards'));text('h2',c.Limit?c.Label+' · '+c.Limit:c.Label,a);text('p',c.State+(c.Excluded?' · EXCLUDED':''),a);const dl=text('dl','',a);
  item(dl,'Weekly remaining / reset',pct(c.Weekly?.Remaining)+' / '+when(c.Weekly?.Reset));item(dl,'5h remaining / reset',pct(c.Short?.Remaining)+' / '+when(c.Short?.Reset));item(dl,'Last weekly observation',when(c.Weekly?.At));
  item(dl,'Rates: percentage points per hour',Object.entries(c.Rates).map(([k,v])=>k+': '+(v==null?'Unknown':(v*100).toFixed(2))).join(' · '));item(dl,'Projected runout',when(c.Runout));item(dl,'Projected unused at reset',pct(c.UnusedAtReset));item(dl,'Manual priority',c.Priority);chart(c,a)}
  $('notice').textContent='Snapshot loaded. Refresh manually. Predictions assume observed consumption continues; unknowns are not zero.';
- }catch(e){$('notice').textContent=e.message;$('cards').replaceChildren();$('picks').textContent='Unknown';$('policy').textContent='Unknown'}
+ }catch(e){$('notice').textContent=e.message;showSelections(null);$('cards').replaceChildren();$('picks').textContent='Unknown';$('policy').textContent='Unknown'}
 };
-$('forget').onclick=()=>{$('key').value='';$('cards').replaceChildren();$('picks').textContent='Unknown';$('policy').textContent='Unknown';$('notice').textContent='Key and displayed state cleared'};
+$('forget').onclick=()=>{$('key').value='';showSelections(null);$('cards').replaceChildren();$('picks').textContent='Unknown';$('policy').textContent='Unknown';$('notice').textContent='Key and displayed state cleared'};
 </script></html>

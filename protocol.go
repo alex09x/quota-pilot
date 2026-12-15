@@ -138,7 +138,7 @@ func (e *engine) call(method string, raw []byte) []byte {
 				}
 				picks[p] = append(picks[p], decision)
 			}
-			b, _ := json.Marshal(map[string]any{"Cards": e.cards(), "Picks": picks, "Config": e.cfg})
+			b, _ := json.Marshal(map[string]any{"Cards": e.cards(), "Picks": picks, "Selections": e.selections, "Config": e.cfg})
 			return response(200, "application/json", b)
 		}
 		return response(404, "text/plain", []byte("Not found"))
