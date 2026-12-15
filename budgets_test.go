@@ -160,6 +160,16 @@ func TestCommonPoolProviderAndModelBoundaries(t *testing.T) {
 	if got := e.pick(r); got.AuthID != "api-a" {
 		t.Fatalf("single prefixed API: %+v", got)
 	}
+	if last := e.selections[len(e.selections)-1]; last.PointsPerHour != 100 || last.Source != "api" {
+		t.Fatal("dated API budget lost its hourly rate")
+	}
+	r.Candidates[0].Attributes["qp_reset_at"] = ""
+	if got := e.pick(r); got.AuthID != "api-a" {
+		t.Fatalf("undated fallback: %+v", got)
+	}
+	if last := e.selections[len(e.selections)-1]; last.PointsPerHour != 0 || last.Source != "api" {
+		t.Fatal("undated API budget reported a fictional hourly rate")
+	}
 	r.Candidates[0].Attributes["qp_balance_usd"] = "0"
 	if got := e.pick(r); !got.Reject {
 		t.Fatalf("zero fallback: %+v", got)

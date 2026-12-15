@@ -75,10 +75,10 @@ int main(int argc, char **argv) {
     assert(api.call("scheduler.pick", NULL, 1, &out) != 0);
     assert(api.call("scheduler.pick", NULL, 0, NULL) != 0);
     api.free_buffer(NULL, 0);
+    call("scheduler.pick", "{\"Provider\":\"codex\",\"Model\":\"synthetic-api\",\"Candidates\":[{\"ID\":\"synthetic-api\",\"Provider\":\"codex\",\"Attributes\":{\"qp_budget_kind\":\"api\",\"qp_budget_usd\":\"200\",\"qp_balance_usd\":\"199.91\",\"qp_reset_at\":\"\",\"qp_eligible\":\"true\"}}]}", "\"AuthID\":\"synthetic-api\"");
+    call("scheduler.pick", "{\"Provider\":\"claude\",\"Candidates\":[{\"ID\":\"synthetic-zero\",\"Provider\":\"claude\",\"Attributes\":{\"qp_budget_kind\":\"api\",\"qp_budget_usd\":\"200\",\"qp_balance_usd\":\"0\",\"qp_reset_at\":\"\",\"qp_eligible\":\"true\"}}]}", "\"Reject\":true");
     call("plugin.quiesce", "{}", "\"ok\":true");
-call("scheduler.pick", "{\"Provider\":\"codex\",\"Model\":\"synthetic-api\",\"Candidates\":[{\"ID\":\"synthetic-api\",\"Provider\":\"codex\",\"Attributes\":{\"qp_budget_kind\":\"api\",\"qp_budget_usd\":\"200\",\"qp_balance_usd\":\"199.91\",\"qp_reset_at\":\"\",\"qp_eligible\":\"true\"}}]}", "\"AuthID\":\"synthetic-api\"");
-call("scheduler.pick", "{\"Provider\":\"claude\",\"Candidates\":[{\"ID\":\"synthetic-zero\",\"Provider\":\"claude\",\"Attributes\":{\"qp_budget_kind\":\"api\",\"qp_budget_usd\":\"200\",\"qp_balance_usd\":\"0\",\"qp_reset_at\":\"\",\"qp_eligible\":\"true\"}}]}", "\"Reject\":true");
-api.shutdown(); api.shutdown();
+    api.shutdown(); api.shutdown();
     call("plugin.register", "{}", "\"ok\":false");
     /* Go shared runtimes remain loaded until process exit. */
     puts("PASS synthetic native ABI: init, config, usage, routing, management, errors, free, shutdown");

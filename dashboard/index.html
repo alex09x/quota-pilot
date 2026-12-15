@@ -16,7 +16,7 @@ tr[data-outcome="rejected"] .outcome{color:#ffab98}
 .outcome{color:#e7bd77}
 </style>
 <h1>Quota Pilot</h1><p>Passive quota scheduling · Codex / Claude · host eligible candidates only</p>
-<p>One eligible account receives the traffic. The score is its remaining weekly percentage divided by hours to reset. A challenger at the same priority must lead by more than 5% to take over. A five-hour window applies when reported. Until weekly data arrives, the host can select an eligible account for an ordinary request. No probes or credit redemption.</p>
+<p>Each provider uses one eligible account per model. Subscription windows and shared API budgets compete on remaining percentage points per hour until reset. A challenger at the same priority must lead by more than 5%. Undated budgets are fallbacks. Check Quota Management for estimated dollar balances.</p>
 <label>Management key <input id="key" type="password" autocomplete="off" placeholder="Held in memory only"></label>
 <button id="refresh">Load authenticated state</button><button id="forget">Forget key</button>
 <p id="notice" role="status">Disconnected. This public page contains no account data.</p>
@@ -57,8 +57,8 @@ function showSelections(entries){
   const counts=entry.Provider?[entry.Eligible+' / '+entry.Offered,entry.BindingHits,entry.Ranked]:['— / '+entry.Offered,'—','—'];
   for(const value of [entry.Sequence,time,entry.Provider||'—',entry.Shape,entry.ModelLabel,...counts])text('td',value,row);
   text('td',entry.PointsPerHour?.toFixed(3)??'—',row);
-const outcome=text('td',[entry.Outcome,entry.Source,entry.Reason].filter(Boolean).join(' · '),row);outcome.className='outcome';
-  text('td',entry.Selected?entry.Selected+(entry.SelectedBinding?' · bound':' · base'):'—',row);
+  const outcome=text('td',[entry.Outcome,entry.Reason||entry.Source].filter(Boolean).join(' · '),row);outcome.className='outcome';
+  text('td',entry.Selected?entry.Selected+(entry.Source==='api'?' · API':entry.SelectedBinding?' · bound':' · base'):'—',row);
  }
 }
 $('refresh').onclick=async()=>{
@@ -67,7 +67,12 @@ $('refresh').onclick=async()=>{
  showSelections(s.Selections||[]);
  $('picks').textContent=JSON.stringify(s.Picks,null,2);$('policy').textContent=JSON.stringify(s.Config,null,2);$('cards').replaceChildren();
  for(const c of s.Cards){const a=text('article','',$('cards'));text('h2',c.Limit?c.Label+' · '+c.Limit:c.Label,a);text('p',c.State+(c.Excluded?' · EXCLUDED':''),a);const dl=text('dl','',a);
-item(dl,'Choice source',c.Source||'Unknown');if(c.BudgetReason)item(dl,'Budget reason',c.BudgetReason);item(dl,'Weekly remaining / reset',pct(c.Weekly?.Remaining)+' / '+when(c.Weekly?.Reset));item(dl,'5h remaining / reset',pct(c.Short?.Remaining)+' / '+when(c.Short?.Reset));item(dl,'Last weekly observation',when(c.Weekly?.At));
+ item(dl,'Choice source',c.Source||'Unknown');
+ if(c.Source==='api'){
+   item(dl,'Manual priority',c.Priority);
+   continue;
+ }
+ item(dl,'Weekly remaining / reset',pct(c.Weekly?.Remaining)+' / '+when(c.Weekly?.Reset));item(dl,'5h remaining / reset',pct(c.Short?.Remaining)+' / '+when(c.Short?.Reset));item(dl,'Last weekly observation',when(c.Weekly?.At));
  item(dl,'Rates: percentage points per hour',Object.entries(c.Rates).map(([k,v])=>k+': '+(v==null?'Unknown':(v*100).toFixed(2))).join(' · '));item(dl,'Projected runout',when(c.Runout));item(dl,'Projected unused at reset',pct(c.UnusedAtReset));item(dl,'Manual priority',c.Priority);chart(c,a)}
  $('notice').textContent='Snapshot loaded. Refresh manually. Predictions assume observed consumption continues; unknowns are not zero.';
  }catch(e){$('notice').textContent=e.message;showSelections(null);$('cards').replaceChildren();$('picks').textContent='Unknown';$('policy').textContent='Unknown'}

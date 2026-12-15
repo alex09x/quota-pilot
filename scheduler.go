@@ -240,12 +240,17 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 	if a := e.accounts[key(provider, best.id)]; a != nil {
 		event.SelectedBinding = a.forModel(r.Model) != a
 	}
+	if best.undated {
+		reason = "Undated budget fallback"
+	}
 	reason = best.source + ": " + reason
 	if best.source == "api" {
-		reason += "; " + best.budgetReason
+		reason += " · " + best.budgetReason
 	}
 	event.Source = best.source
-	event.PointsPerHour = best.rate
+	if !best.undated {
+		event.PointsPerHour = best.rate
+	}
 	event.Reason = reason
 	e.picks[scope], e.reasons[scope] = best.label, reason
 	return pickResponse{AuthID: best.id, Handled: true}
