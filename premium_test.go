@@ -39,8 +39,8 @@ func TestPremiumCodexWire(t *testing.T) {
 	}
 	meteredSample(t, e, "one", "synthetic", "premium", 11, 72*time.Hour)
 	meteredSample(t, e, "two", "synthetic", "premium", 86, 24*time.Hour)
-	if got := wirePick(t, e, "", c...); !got.Handled || got.AuthID != "two" || got.Reject {
-		t.Errorf("expected earlier weekly reset on second account: %+v", got)
+	if got := wirePick(t, e, "", c...); !got.Handled || got.AuthID != "one" || got.Reject {
+		t.Errorf("expected higher weekly rate on first account: %+v", got)
 	}
 	cards := e.cards()
 	if len(cards) != 2 {

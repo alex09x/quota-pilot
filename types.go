@@ -74,6 +74,7 @@ type engine struct {
 	mu             sync.Mutex
 	cfg            config
 	accounts       map[string]*account
+	winners        map[string]string
 	picks          map[string]string
 	reasons        map[string]string
 	salt           [32]byte
@@ -85,6 +86,7 @@ type engine struct {
 func newEngine() *engine {
 	e := &engine{accounts: map[string]*account{}, picks: map[string]string{}, reasons: map[string]string{}, base: "/v0/management", resource: "/v0/resource/plugins/quota-pilot", now: time.Now}
 	e.sessions = make(map[[32]byte]string)
+	e.winners = make(map[string]string)
 	e.cfg.StaleSeconds = 900
 	e.salt = sha256.Sum256([]byte("quota-pilot-pseudonyms-v1"))
 	return e

@@ -52,15 +52,22 @@ func (e *engine) usable(a *account, now time.Time) bool {
 	return e.availability(a, now) == rankable
 }
 
+// Switch only when a same-priority challenger leads by more than five percent.
+const switchMargin = 0.05
+
 type choice struct {
 	id, label string
 	priority  int
+	rate      float64
 	reset     time.Time
 }
 
 func (c choice) before(other choice) bool {
 	if c.priority != other.priority {
 		return c.priority > other.priority
+	}
+	if c.rate != other.rate {
+		return c.rate > other.rate
 	}
 	if !c.reset.Equal(other.reset) {
 		return c.reset.Before(other.reset)
@@ -97,7 +104,7 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 	r.Provider = provider
 	scope := key(provider, r.Model)
 	var excluded []string
-	var best, sticky choice
+	var best, incumbent, sticky choice
 	var session [32]byte
 	var bind bool
 	if e.cfg.Affinity {
@@ -141,7 +148,15 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 			unknown = true
 		case rankable:
 			event.Ranked++
-			current := choice{id: c.ID, label: a.Label, priority: e.cfg.Priority[a.Label], reset: a.Weekly.Reset}
+			// A rankable window is fresh, above reserve and has a future reset.
+			current := choice{
+				id: c.ID, label: a.Label, priority: e.cfg.Priority[a.Label],
+				rate:  100 * a.Weekly.Remaining / a.Weekly.Reset.Sub(now).Hours(),
+				reset: a.Weekly.Reset,
+			}
+			if e.winners[scope] == a.Label {
+				incumbent = current
+			}
 			if best.id == "" || current.before(best) {
 				best = current
 			}
@@ -150,11 +165,13 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 			}
 		}
 	}
-	if len(e.picks) >= 256 {
+	if _, seen := e.picks[scope]; !seen && len(e.picks) >= 256 {
+		clear(e.winners)
 		clear(e.picks)
 		clear(e.reasons)
 	}
 	if best.id == "" {
+		delete(e.winners, scope)
 		e.picks[scope] = ""
 		if bind {
 			delete(e.sessions, session)
@@ -166,7 +183,14 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 		e.reasons[scope] = "No permitted account available"
 		return pickResponse{Handled: true, Reject: true, RejectCode: "auth_unavailable", RejectHTTPStatus: 503, RejectReason: e.reasons[scope]}
 	}
-	reason := "Earliest weekly reset at the highest configured priority"
+	reason := "Highest remaining weekly percentage points per hour at the winning priority"
+	if incumbent.id != "" && incumbent.id != best.id && incumbent.priority == best.priority &&
+		best.rate <= incumbent.rate*(1+switchMargin) {
+		best = incumbent
+		reason = "Kept current winner within the 5% switching margin"
+	}
+	// A session-specific override must not become another session's incumbent.
+	e.winners[scope] = best.label
 	if bind {
 		if sticky.id != "" && sticky.priority == best.priority {
 			best = sticky
@@ -180,6 +204,8 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 	if a := e.accounts[key(provider, best.id)]; a != nil {
 		event.SelectedBinding = a.forModel(r.Model) != a
 	}
+	event.PointsPerHour = best.rate
+	event.Reason = reason
 	e.picks[scope], e.reasons[scope] = best.label, reason
 	return pickResponse{AuthID: best.id, Handled: true}
 }

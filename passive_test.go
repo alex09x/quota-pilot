@@ -69,8 +69,8 @@ func TestPassiveWeeklyOnly(t *testing.T) {
 	e, _ := fixture()
 	primaryWeek(t, e, "a", 20, 3*time.Hour)
 	primaryWeek(t, e, "b", 80, time.Hour)
-	if got := wirePick(t, e, "", request("codex", "a", "b", "c").Candidates...); got.AuthID != "b" {
-		t.Fatalf("weekly-only ranking did not choose the earliest reset: %+v", got)
+	if got := wirePick(t, e, "", request("codex", "a", "b", "c").Candidates...); got.AuthID != "a" {
+		t.Fatalf("weekly-only ranking did not choose the higher hourly rate: %+v", got)
 	}
 }
 

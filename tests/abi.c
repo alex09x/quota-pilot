@@ -41,21 +41,28 @@ int main(int argc, char **argv) {
     call("scheduler.pick", pick, "\"Handled\":false");
     time_t now = time(NULL); struct tm tm; gmtime_r(&now, &tm);
     char date[32], body[2048]; strftime(date, sizeof date, "%Y-%m-%dT%H:%M:%SZ", &tm);
-    for (int i = 0; i < 2; ++i) {
-        snprintf(body, sizeof body,
-          "{\"Provider\":\"codex\",\"AuthID\":\"%s\",\"Model\":\"synthetic\",\"RequestedAt\":\"%s\",\"ResponseHeaders\":{"
-          "\"X-Codex-Active-Limit\":[\"premium\"],"
-          "\"X-Codex-Primary-Used-Percent\":[\"%d\"],\"X-Codex-Primary-Window-Minutes\":[\"10080\"],"
-          "\"X-Codex-Primary-Reset-At\":[\"%lld\"],\"X-Codex-Secondary-Window-Minutes\":[\"0\"]}}",
-          i ? "second" : "first", date, i ? 86 : 11, (long long)now + (i ? 86400 : 259200));
-        call("usage.handle", body, "\"ok\":true");
+    const char *list_pick = "{\"Provider\":\"\",\"Providers\":[\"codex\"],\"Model\":\"synthetic\",\"Candidates\":["
+                            "{\"ID\":\"first\",\"Provider\":\"codex\"},{\"ID\":\"second\",\"Provider\":\"codex\"}]}";
+    /* The nearer reset loses the close pair and wins the wide pair. */
+    const int used[2][2] = {{33, 4}, {70, 10}};
+    const int seconds[2][2] = {{577152, 581436}, {43200, 432000}};
+    for (int pair = 0; pair < 2; ++pair) {
+        for (int i = 0; i < 2; ++i) {
+            snprintf(body, sizeof body,
+              "{\"Provider\":\"codex\",\"AuthID\":\"%s\",\"Model\":\"synthetic\",\"RequestedAt\":\"%s\",\"ResponseHeaders\":{"
+              "\"X-Codex-Active-Limit\":[\"premium\"],"
+              "\"X-Codex-Primary-Used-Percent\":[\"%d\"],\"X-Codex-Primary-Window-Minutes\":[\"10080\"],"
+              "\"X-Codex-Primary-Reset-At\":[\"%lld\"],\"X-Codex-Secondary-Window-Minutes\":[\"0\"]}}",
+              i ? "second" : "first", date, used[pair][i], (long long)now + seconds[pair][i]);
+            call("usage.handle", body, "\"ok\":true");
+        }
+        const char *winner = pair ? "\"AuthID\":\"first\"" : "\"AuthID\":\"second\"";
+        for (int i = 0; i < 15; ++i) {
+            call("scheduler.pick", pick, winner);
+            call("scheduler.pick", list_pick, winner);
+        }
     }
-    call("scheduler.pick", pick, "\"AuthID\":\"second\"");
-    call("scheduler.pick",
-         "{\"Provider\":\"\",\"Providers\":[\"codex\"],\"Model\":\"synthetic\",\"Candidates\":["
-         "{\"ID\":\"first\",\"Provider\":\"codex\"},{\"ID\":\"second\",\"Provider\":\"codex\"}]}",
-         "\"AuthID\":\"second\"");
-    puts("PASS cold start, two premium weekly-only accounts, earliest reset");
+    puts("PASS cold start, two premium weekly-only accounts, higher weekly rate");
     puts("PASS empty Provider and single-entry Providers");
     call("scheduler.pick", "{\"Provider\":\"codex\",\"Candidates\":[]}", "\"Reject\":true");
     call("scheduler.pick", "{\"Provider\":\"codex\",\"Candidates\":[{\"ID\":\"disabled\",\"Provider\":\"codex\",\"Status\":\"disabled\"},{\"ID\":\"new\",\"Provider\":\"codex\"}]}", "\"ExcludeCandidates\":[\"disabled\"]");

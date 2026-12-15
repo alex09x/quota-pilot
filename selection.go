@@ -27,6 +27,8 @@ type selection struct {
 	Outcome         string
 	Selected        string
 	SelectedBinding bool
+	PointsPerHour   float64 `json:",omitempty"`
+	Reason          string  `json:",omitempty"`
 }
 
 // CLIProxyAPI calls the mixed path even when it has only one provider.

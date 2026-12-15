@@ -2,7 +2,9 @@
 
 Quota Pilot selects eligible Codex and Claude accounts for CLIProxyAPI v8.1.19. The Go plugin uses the native C ABI on macOS arm64.
 
-Codex and Claude are ranked separately. Among the host’s eligible accounts for this model, the earliest weekly reset wins at the highest configured priority. A deterministic pseudonym breaks ties. The host controls which priority tier is offered.
+Quota Pilot chooses one eligible account per provider and model. Within the highest configured priority, the score is the remaining weekly percentage divided by hours until reset. An account with 96% left for 161.51 hours scores 0.594 points per hour. It wins over 67% for 160.32 hours (0.418). With more distant resets, 30% for 12 hours beats 90% for 120 hours.
+
+A challenger at the same priority must beat the current winner by more than 5%. The plugin switches immediately if the winner becomes ineligible or a higher priority takes precedence. On a first pick, equal scores favor the earlier reset, then the account pseudonym. The host controls which candidates are offered.
 
 ## Passive startup
 
@@ -25,7 +27,7 @@ affinity: false
 stale_seconds: 900
 ```
 
-Use dashboard pseudonyms in `excluded` and as keys in `account_priorities`. The host owns the scalar `priority` and `enabled` fields. The plugin uses `account_priorities` for individual accounts. Higher manual account priority overrides weekly reset ordering among host-eligible candidates. Reserve is a remaining fraction in each window, from zero to less than one. An account at the reserve is unavailable. Optional affinity reuses an eligible account within the same caller, provider, model and session at the winning priority. Requests without a session identity follow the normal ranking. Retain `label_key` across restarts so operator rules retain their targets. Use a separate namespace value for pseudonyms. Invalid configuration retains the previous policy.
+Use dashboard pseudonyms in `excluded` and as keys in `account_priorities`. The host owns the scalar `priority` and `enabled` fields. The plugin uses `account_priorities` for individual accounts. Higher manual account priority overrides hourly scores among host-eligible candidates. Reserve is a remaining fraction in each window, from zero to less than one. An account at the reserve is unavailable. Optional affinity reuses an eligible account within the same caller, provider, model and session at the winning priority. Requests without a session identity follow the normal ranking. Retain `label_key` across restarts so operator rules retain their targets. Use a separate namespace value for pseudonyms. Invalid configuration retains the previous policy.
 
 ## Dashboard
 
