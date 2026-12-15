@@ -28,6 +28,7 @@ type config struct {
 type candidate struct {
 	ID, Provider, Status string
 	Priority             int
+	Attributes           map[string]string
 }
 type sessionMetadata struct {
 	Canonical string `json:"canonical_session_id"`
@@ -59,6 +60,8 @@ type sample struct {
 	Reset     time.Time
 }
 type account struct {
+	API             bool
+	BudgetReason    string
 	limits          *meteredLimits
 	Limit           string
 	Label, Provider string

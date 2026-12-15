@@ -75,6 +75,12 @@ func (e *engine) observe(u usage) {
 	for k, v := range u.ResponseHeaders {
 		h[http.CanonicalHeaderKey(k)] = v
 	}
+	if a.API {
+		if u.Failed && (u.Failure.StatusCode == 401 || u.Failure.StatusCode == 403 || u.Failure.StatusCode == 429) {
+			a.BlockedUntil = now.Add(time.Duration(e.cfg.StaleSeconds) * time.Second)
+		}
+		return
+	}
 	var weekly, short *window
 	if u.Provider == "codex" {
 		// Read base windows independently. Unrelated headers cannot clear a block.
@@ -135,6 +141,7 @@ func (e *engine) observe(u usage) {
 }
 
 type card struct {
+	Source, BudgetReason   string
 	Label, Provider, State string
 	Limit                  string
 	Weekly, Short          *window
@@ -158,6 +165,11 @@ func (e *engine) cards() []card {
 			c.State = "blocked or excluded"
 		case discover:
 			c.State = "awaiting passive quota data"
+		}
+		if a.API {
+			c.Source, c.BudgetReason, c.State = "api", a.BudgetReason, a.BudgetReason
+		} else {
+			c.Source = "subscription"
 		}
 		for _, s := range e.cfg.Excluded {
 			if s == a.Label {

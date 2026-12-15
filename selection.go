@@ -15,6 +15,7 @@ const selectionLimit = 64
 
 // Only anonymous values and counts may cross the management boundary.
 type selection struct {
+	Source          string `json:",omitempty"`
 	Sequence        uint64
 	At              time.Time
 	Shape           string
@@ -67,7 +68,13 @@ func (e *engine) delegateMixed(r pickRequest, now time.Time) pickResponse {
 			continue
 		}
 		a := e.accounts[key(c.Provider, c.ID)]
-		deny := (c.Status != "" && c.Status != "active") || slices.Contains(e.cfg.Excluded, e.label(c.Provider, c.ID))
+		budget, marked, reason := apiBudget(c, now, e.cfg.Reserve)
+		if marked {
+			a = e.get(c.Provider, c.ID)
+			a.API, a.BudgetReason = true, reason
+			a.Weekly, a.Short, a.History, a.limits = nil, nil, nil, nil
+		}
+		deny := (marked && budget.source == "") || (a != nil && a.API && !marked) || (c.Status != "" && c.Status != "active") || slices.Contains(e.cfg.Excluded, e.label(c.Provider, c.ID))
 		if deny || a != nil && (e.availability(a, now) == blocked || e.availability(a.forModel(r.Model), now) == blocked) {
 			excluded = append(excluded, c.ID)
 		}

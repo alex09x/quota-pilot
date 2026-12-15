@@ -56,15 +56,21 @@ func (e *engine) usable(a *account, now time.Time) bool {
 const switchMargin = 0.05
 
 type choice struct {
-	id, label string
-	priority  int
-	rate      float64
-	reset     time.Time
+	source       string
+	budgetReason string
+	undated      bool
+	id, label    string
+	priority     int
+	rate         float64
+	reset        time.Time
 }
 
 func (c choice) before(other choice) bool {
 	if c.priority != other.priority {
 		return c.priority > other.priority
+	}
+	if c.undated != other.undated {
+		return !c.undated
 	}
 	if c.rate != other.rate {
 		return c.rate > other.rate
@@ -111,6 +117,8 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 		session, bind = r.sessionKey()
 	}
 	unknown := false
+	var apis []string
+	var subscriptionRanked bool
 	for _, c := range r.Candidates {
 		if c.ID == "" {
 			continue
@@ -128,6 +136,20 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 			}
 		}
 		a.LastSeen = now
+		budget, marked, budgetReason := apiBudget(c, now, e.cfg.Reserve)
+		if marked {
+			a.API = true
+			a.Weekly, a.Short, a.History, a.limits = nil, nil, nil, nil
+			a.BudgetReason = budgetReason
+			apis = append(apis, c.ID)
+			if budget.source == "" {
+				excluded = append(excluded, c.ID)
+				continue
+			}
+		} else if a.API {
+			excluded = append(excluded, c.ID)
+			continue
+		}
 		if e.availability(a, now) == blocked {
 			excluded = append(excluded, c.ID)
 			continue
@@ -137,6 +159,9 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 		if state == blocked {
 			excluded = append(excluded, c.ID)
 			continue
+		}
+		if marked {
+			state = rankable
 		}
 		event.Eligible++
 		if bucket != a {
@@ -149,10 +174,13 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 		case rankable:
 			event.Ranked++
 			// A rankable window is fresh, above reserve and has a future reset.
-			current := choice{
-				id: c.ID, label: a.Label, priority: e.cfg.Priority[a.Label],
-				rate:  100 * a.Weekly.Remaining / a.Weekly.Reset.Sub(now).Hours(),
-				reset: a.Weekly.Reset,
+			current := budget
+			current.id, current.label, current.priority = c.ID, a.Label, e.cfg.Priority[a.Label]
+			if !marked {
+				subscriptionRanked = true
+				current.source = "subscription"
+				current.rate = 100 * a.Weekly.Remaining / a.Weekly.Reset.Sub(now).Hours()
+				current.reset = a.Weekly.Reset
 			}
 			if e.winners[scope] == a.Label {
 				incumbent = current
@@ -170,6 +198,14 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 		clear(e.picks)
 		clear(e.reasons)
 	}
+	if unknown && !subscriptionRanked && (best.id == "" || best.priority <= 0) {
+		for _, id := range apis {
+			if !slices.Contains(excluded, id) {
+				excluded = append(excluded, id)
+			}
+		}
+		best = choice{}
+	}
 	if best.id == "" {
 		delete(e.winners, scope)
 		e.picks[scope] = ""
@@ -183,8 +219,8 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 		e.reasons[scope] = "No permitted account available"
 		return pickResponse{Handled: true, Reject: true, RejectCode: "auth_unavailable", RejectHTTPStatus: 503, RejectReason: e.reasons[scope]}
 	}
-	reason := "Highest remaining weekly percentage points per hour at the winning priority"
-	if incumbent.id != "" && incumbent.id != best.id && incumbent.priority == best.priority &&
+	reason := "Highest remaining fraction per hour at the winning priority"
+	if incumbent.id != "" && incumbent.id != best.id && incumbent.priority == best.priority && incumbent.undated == best.undated &&
 		best.rate <= incumbent.rate*(1+switchMargin) {
 		best = incumbent
 		reason = "Kept current winner within the 5% switching margin"
@@ -192,7 +228,7 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 	// A session-specific override must not become another session's incumbent.
 	e.winners[scope] = best.label
 	if bind {
-		if sticky.id != "" && sticky.priority == best.priority {
+		if sticky.id != "" && sticky.priority == best.priority && sticky.undated == best.undated {
 			best = sticky
 			reason = "Session affinity within the highest eligible priority"
 		}
@@ -204,6 +240,11 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 	if a := e.accounts[key(provider, best.id)]; a != nil {
 		event.SelectedBinding = a.forModel(r.Model) != a
 	}
+	reason = best.source + ": " + reason
+	if best.source == "api" {
+		reason += "; " + best.budgetReason
+	}
+	event.Source = best.source
 	event.PointsPerHour = best.rate
 	event.Reason = reason
 	e.picks[scope], e.reasons[scope] = best.label, reason
