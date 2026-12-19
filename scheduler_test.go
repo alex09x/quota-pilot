@@ -72,8 +72,8 @@ func TestStrictRouting(t *testing.T) {
 			}
 			e.cfg.Reserve = 0
 			*now = now.Add(16 * time.Minute)
-			if got := e.pick(r); got.Handled || len(got.ExcludeCandidates) > 0 {
-				t.Fatal("stale quota should allow host discovery")
+			if got := e.pick(r); got.AuthID != "early" {
+				t.Fatalf("an old sample must keep ranking until its reset: %+v", got)
 			}
 		})
 	}

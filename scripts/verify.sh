@@ -12,7 +12,7 @@ go version
 go mod download gopkg.in/yaml.v3
 gofmt -w ./*.go
 go vet ./
-go test -race -v -run '^Test(CommonPool(Ranking|Safety|DiscoveryAndIsolation|ProviderAndModelBoundaries)|WeeklyRate(Winner|Margin|Failover)|ProviderList(Weekly|Ambiguity|MixedBlock|Discovery|Diagnostics)|Premium(CodexWire|ModelIsolation|ShortAndAlias)|StrictRouting|UnknownResetAndAffinity|ConfigAndManagement|Passive(Observations|ColdStart|WeeklyOnly|MixedCandidates|SessionIsolation|PartialHeaders|ExplicitShortBlock)|HostRuntimeConfig)$' ./
+go test -race -v -run '^Test(CommonPool(Ranking|Safety|DiscoveryAndIsolation|ProviderAndModelBoundaries)|WeeklyRate(Winner|Margin|Failover)|ProviderList(Weekly|Ambiguity|MixedBlock|Discovery|Diagnostics)|Premium(CodexWire|ModelIsolation|ShortAndAlias)|StrictRouting|UnknownResetAndAffinity|ConfigAndManagement|Passive(Observations|ColdStart|WeeklyOnly|MixedCandidates|SessionIsolation|PartialHeaders|ExplicitShortBlock)|HostRuntimeConfig|StaleSampleRanking|HostErrorStatus)$' ./
 mkdir -p build
 CGO_ENABLED=1 go build -buildmode=c-shared -o build/quota-pilot.dylib .
 file build/quota-pilot.dylib

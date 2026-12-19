@@ -22,7 +22,10 @@ const (
 	rankable
 )
 
-// Staleness ends ranking, but a depleted window still binds until its reset.
+// A known weekly window ranks on its last sample until its reset. Only a request
+// through the account refreshes that sample, so an old sample must not keep the
+// account out of ranking while another account is fresh. A depleted window
+// still binds until its reset.
 func (e *engine) availability(a *account, now time.Time) availability {
 	if a == nil {
 		return discover
@@ -30,7 +33,7 @@ func (e *engine) availability(a *account, now time.Time) availability {
 	if now.Before(a.BlockedUntil) || slices.Contains(e.cfg.Excluded, a.Label) {
 		return blocked
 	}
-	fresh := a.Weekly != nil && a.Weekly.Reset.After(now)
+	known := a.Weekly != nil && a.Weekly.Reset.After(now)
 	for _, w := range []*window{a.Weekly, a.Short} {
 		if w == nil || !w.Reset.After(now) {
 			continue
@@ -38,11 +41,11 @@ func (e *engine) availability(a *account, now time.Time) availability {
 		if w.Remaining <= e.cfg.Reserve {
 			return blocked
 		}
-		if w.At.After(now) || now.Sub(w.At) > time.Duration(e.cfg.StaleSeconds)*time.Second {
-			fresh = false
+		if w.At.After(now) {
+			known = false
 		}
 	}
-	if fresh {
+	if known {
 		return rankable
 	}
 	return discover
@@ -50,6 +53,16 @@ func (e *engine) availability(a *account, now time.Time) availability {
 
 func (e *engine) usable(a *account, now time.Time) bool {
 	return e.availability(a, now) == rankable
+}
+
+// Cards tell a recent sample from an old one. Selection ranks both.
+func (e *engine) fresh(a *account, now time.Time) bool {
+	for _, w := range []*window{a.Weekly, a.Short} {
+		if w != nil && w.Reset.After(now) && now.Sub(w.At) > time.Duration(e.cfg.StaleSeconds)*time.Second {
+			return false
+		}
+	}
+	return true
 }
 
 // Switch only when a same-priority challenger leads by more than five percent.
@@ -123,7 +136,7 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 		if c.ID == "" {
 			continue
 		}
-		if c.Provider != r.Provider || len(c.ID) > 512 || (c.Status != "" && c.Status != "active") {
+		if c.Provider != r.Provider || len(c.ID) > 512 || disabled(c) {
 			excluded = append(excluded, c.ID)
 			continue
 		}
@@ -173,7 +186,7 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 			unknown = true
 		case rankable:
 			event.Ranked++
-			// A rankable window is fresh, above reserve and has a future reset.
+			// A rankable window is known, above reserve and has a future reset.
 			current := budget
 			current.id, current.label, current.priority = c.ID, a.Label, e.cfg.Priority[a.Label]
 			if !marked {

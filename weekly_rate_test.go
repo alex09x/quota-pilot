@@ -64,7 +64,7 @@ func TestWeeklyRateMargin(t *testing.T) {
 }
 
 func TestWeeklyRateFailover(t *testing.T) {
-	for _, cause := range []string{"stale", "expired", "cooldown", "reserve", "short", "absent"} {
+	for _, cause := range []string{"expired", "cooldown", "reserve", "short", "absent"} {
 		t.Run(cause, func(t *testing.T) {
 			e, now := fixture()
 			a := seed(e, "codex", "a", 12*time.Hour)
@@ -75,8 +75,6 @@ func TestWeeklyRateFailover(t *testing.T) {
 				t.Fatal("earlier window has the higher hourly rate")
 			}
 			switch cause {
-			case "stale":
-				a.Weekly.At = now.Add(-16 * time.Minute)
 			case "expired":
 				a.Weekly.Reset = *now
 			case "cooldown":

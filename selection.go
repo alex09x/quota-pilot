@@ -8,6 +8,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -59,6 +60,13 @@ func (r pickRequest) providerScope() (string, string) {
 	}
 }
 
+// The host offers only candidates it can use now. After a failed request its
+// status stays "error" until the next success, which only a pick can bring, so
+// only an explicit disabled status excludes a candidate.
+func disabled(c candidate) bool {
+	return strings.EqualFold(strings.TrimSpace(c.Status), "disabled")
+}
+
 // Keep independent providers separate. Pass known blocks to the host without
 // ranking one provider's weekly window against another provider's window.
 func (e *engine) delegateMixed(r pickRequest, now time.Time) pickResponse {
@@ -74,7 +82,7 @@ func (e *engine) delegateMixed(r pickRequest, now time.Time) pickResponse {
 			a.API, a.BudgetReason = true, reason
 			a.Weekly, a.Short, a.History, a.limits = nil, nil, nil, nil
 		}
-		deny := (marked && budget.source == "") || (a != nil && a.API && !marked) || (c.Status != "" && c.Status != "active") || slices.Contains(e.cfg.Excluded, e.label(c.Provider, c.ID))
+		deny := (marked && budget.source == "") || (a != nil && a.API && !marked) || disabled(c) || slices.Contains(e.cfg.Excluded, e.label(c.Provider, c.ID))
 		if deny || a != nil && (e.availability(a, now) == blocked || e.availability(a.forModel(r.Model), now) == blocked) {
 			excluded = append(excluded, c.ID)
 		}

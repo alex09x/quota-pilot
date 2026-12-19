@@ -161,6 +161,9 @@ func (e *engine) cards() []card {
 		switch e.availability(a, now) {
 		case rankable:
 			c.State = "fresh weekly quota"
+			if !e.fresh(a, now) {
+				c.State = "last observed weekly quota"
+			}
 		case blocked:
 			c.State = "blocked or excluded"
 		case discover:
