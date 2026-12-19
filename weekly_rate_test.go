@@ -77,6 +77,9 @@ func TestWeeklyRateFailover(t *testing.T) {
 			switch cause {
 			case "expired":
 				a.Weekly.Reset = *now
+				if got := e.pick(r); got.AuthID != "a" {
+					t.Fatalf("a window past its reset needs one discovery request: %+v", got)
+				}
 			case "cooldown":
 				a.BlockedUntil = now.Add(time.Minute)
 			case "reserve":

@@ -132,6 +132,9 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 	unknown := false
 	var apis []string
 	var subscriptionRanked bool
+	var explore choice
+	var explored *account
+	stale := time.Duration(e.cfg.StaleSeconds) * time.Second
 	for _, c := range r.Candidates {
 		if c.ID == "" {
 			continue
@@ -184,6 +187,10 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 		switch state {
 		case discover:
 			unknown = true
+			if !marked && now.Sub(a.Explored) > stale && (explore.id == "" || a.Label < explore.label) {
+				explore = choice{source: "subscription", id: c.ID, label: a.Label, priority: e.cfg.Priority[a.Label]}
+				explored = a
+			}
 		case rankable:
 			event.Ranked++
 			// A rankable window is known, above reserve and has a future reset.
@@ -218,6 +225,16 @@ func (e *engine) pick(r pickRequest) (result pickResponse) {
 			}
 		}
 		best = choice{}
+	}
+	// A subscription without a known window reports its quota only through a
+	// request. While another subscription ranks, give it one real request per
+	// stale_seconds, as after a restart or a weekly reset.
+	if subscriptionRanked && explore.id != "" && explore.priority >= best.priority {
+		explored.Explored = now
+		reason := "subscription: Passive discovery of an account without a known weekly window"
+		event.Source, event.Reason = explore.source, reason
+		e.picks[scope], e.reasons[scope] = explore.label, reason
+		return pickResponse{AuthID: explore.id, Handled: true}
 	}
 	if best.id == "" {
 		delete(e.winners, scope)

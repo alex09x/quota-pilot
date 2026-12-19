@@ -69,6 +69,7 @@ type account struct {
 	History         []sample
 	BlockedUntil    time.Time
 	LastSeen        time.Time
+	Explored        time.Time
 }
 type engine struct {
 	sequence       uint64

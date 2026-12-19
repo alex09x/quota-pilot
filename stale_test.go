@@ -51,8 +51,47 @@ func TestStaleSampleRanking(t *testing.T) {
 			}
 			soon.Weekly.Remaining = .81
 			soon.Weekly.At = now.Add(time.Minute)
+			soon.Explored = *now
 			if got := listPick(t, e, []string{p}, c); got.AuthID != "later" {
 				t.Fatalf("a future sample must not rank: %+v", got)
+			}
+		})
+	}
+}
+
+// After a restart or a weekly reset one subscription can rank while another has
+// no known window. The unknown one gets one real request per stale_seconds so
+// that it reports its quota; it must not wait for the ranked one to run out.
+func TestUnobservedSubscriptionDiscovery(t *testing.T) {
+	for _, p := range []string{"codex", "claude"} {
+		t.Run(p, func(t *testing.T) {
+			e, now := fixture()
+			known := seed(e, p, "known", 100*time.Hour)
+			c := request(p, "known", "new").Candidates
+			want := []string{"new", "known", "known"}
+			for i, id := range want {
+				if got := listPick(t, e, []string{p}, c); !got.Handled || got.AuthID != id {
+					t.Fatalf("selection %d = %+v, want %s", i, got, id)
+				}
+			}
+			last := e.selections[len(e.selections)-3]
+			if last.Outcome != "selected" || last.Reason != "subscription: Passive discovery of an account without a known weekly window" {
+				t.Fatalf("discovery not reported: %+v", last)
+			}
+			*now = now.Add(time.Duration(e.cfg.StaleSeconds)*time.Second + time.Second)
+			if got := listPick(t, e, []string{p}, c); got.AuthID != "new" {
+				t.Fatalf("discovery not repeated after stale_seconds: %+v", got)
+			}
+			fresh := e.get(p, "new")
+			fresh.Weekly = &window{Remaining: .95, Reset: now.Add(20 * time.Hour), At: *now}
+			if got := listPick(t, e, []string{p}, c); got.AuthID != "new" {
+				t.Fatalf("observed account did not rank: %+v", got)
+			}
+			fresh.Weekly = nil
+			fresh.Explored = time.Time{}
+			e.cfg.Priority[known.Label] = 1
+			if got := listPick(t, e, []string{p}, c); got.AuthID != "known" {
+				t.Fatalf("discovery overrode a higher priority: %+v", got)
 			}
 		})
 	}

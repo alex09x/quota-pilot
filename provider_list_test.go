@@ -120,6 +120,8 @@ func TestProviderListDiagnostics(t *testing.T) {
 		listPick(t, e, []string{"codex"}, c)
 	}
 	meteredSample(t, e, "private-account", "private-model", "private-limit", 33, time.Hour)
+	// Discovery of the unobserved account has its own test.
+	e.get("codex", "unknown").Explored = e.now()
 	listPick(t, e, []string{"codex"}, c)
 	listPick(t, e, []string{"private-provider"}, c)
 	e.cfg.Excluded = []string{e.label("codex", "private-account")}
